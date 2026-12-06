@@ -10,15 +10,10 @@ env:
   IMAGE_NAME: sinimus/jotl-companion
 
 jobs:
-  # Lint, unit tests, image smoke test and browser test; nothing is pushed
-  # or deployed unless they pass
-  checks:
-    uses: ./.github/workflows/pull-request.yml
-    permissions:
-      contents: read
-
+  # No test job here (owner's rule RS261124-4: every tree is tested once).
+  # main changes only through pull requests; pull-request.yml tests their merge ref,
+  # the tree this push carries, and the ruleset of main requires its checks.
   build-and-push:
-    needs: checks
     runs-on: ubuntu-latest
     permissions:
       contents: read
