@@ -1,5 +1,5 @@
-# Only install versions published at least 7 days ago (minutes).
-minimumReleaseAge: 10080
+# Only install versions published at least 3 days ago (minutes).
+minimumReleaseAge: 4320
 
 # Packages allowed to run install scripts; everything else is skipped.
 onlyBuiltDependencies:
