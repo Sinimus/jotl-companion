@@ -1,11 +1,10 @@
 name: Pull request
 
+# Every tree is tested once (owner's rule RS261124-4): this run tests the merge
+# ref of the pull request, the tree main gets; the merge itself runs no tests.
 on:
   pull_request:
     branches: ["main"]
-  # docker-publish.yml calls this workflow, so a push to main deploys only
-  # after the same checks a pull request has to pass
-  workflow_call:
 
 permissions:
   contents: read
