@@ -14,6 +14,8 @@ jobs:
   # main changes only through pull requests; pull-request.yml tests their merge ref,
   # the tree this push carries, and the ruleset of main requires its checks.
   build-and-push:
+    # A manual run deploys main only: main holds just trees its pull requests tested.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
