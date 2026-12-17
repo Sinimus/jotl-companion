@@ -1,13 +1,19 @@
 # Stage 1: Build
 FROM node:24-alpine AS build
 
-# Install pnpm
-RUN npm install -g pnpm@10.28.2
-
 WORKDIR /app
 
 # Copy configuration files
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+
+# Install pnpm from npm at the exact version of "packageManager" in
+# package.json, the one source of truth, so pnpm never switches versions in
+# the image. A switch fails on Alpine from pnpm 12 on: its bins are
+# shebang-less placeholders until its install script swaps in the native
+# binary, a switching pnpm 10.28 spawns them directly, and musl, unlike glibc,
+# does not fall back to /bin/sh (spawnSync ... ENOEXEC). A "+sha..." suffix
+# is dropped; npm verifies the tarball against its registry integrity.
+RUN npm install -g "$(node -p "const pm = require('./package.json').packageManager ?? ''; if (!/^pnpm@\\d/.test(pm)) throw new Error('package.json packageManager must pin pnpm, got: ' + pm); pm.split('+')[0]")"
 
 # Install dependencies
 RUN pnpm install --frozen-lockfile
