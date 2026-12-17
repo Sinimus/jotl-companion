@@ -1,9 +1,16 @@
 # Only install versions published at least 3 days ago (minutes).
 minimumReleaseAge: 4320
 
-# Packages allowed to run install scripts; everything else is skipped.
-onlyBuiltDependencies:
-  - esbuild
+# Install scripts: true runs a package's script, false skips it on purpose.
+# allowBuilds is read by pnpm 10.26 and later; pnpm 11 removed
+# onlyBuiltDependencies and ignoredBuiltDependencies, and pnpm 12 fails the
+# install on any build script that is not listed here.
+# None is needed: install, lint, test and build work with all scripts off.
+# - esbuild: the script only checks the binary of the platform package
+#   (@esbuild/<platform>, an optional dependency pnpm installs anyway) and
+#   swaps it in for the JS wrapper; esbuild finds that package without it.
+allowBuilds:
+  esbuild: false
 minimumReleaseAgeExclude:
   # Renovate security update: pnpm@10.34.5
   - pnpm@10.34.5
