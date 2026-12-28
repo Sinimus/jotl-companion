@@ -9,6 +9,13 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: sinimus/jotl-companion
 
+# One run per ref at a time: two merges in a row used to build side by side, and the
+# older build could finish last and overwrite :latest (28 Dec 2026, gwt). A run on
+# main is never cancelled once it runs; a newer push replaces a waiting one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # No test job here (owner's rule RS261124-4: every tree is tested once).
   # main changes only through pull requests; pull-request.yml tests their merge ref,
