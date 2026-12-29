@@ -768,6 +768,43 @@ describe('computeScenarioResult rules by scenario level and scenario', () => {
     expect(result.characters.map((c) => c.perks)).toEqual([1, 0])
   })
 
+  it('gives no bonus experience to a character who sat a won scenario out (LtP p.23)', () => {
+    // rules: LtP p.23 via progression.ts:217 (6 bonus XP for completing Scenario 5)
+    // rules: progression.ts:227 (played: false gives nothing to that character)
+    const before = campaign(
+      [hero(), hero({ id: RED_GUARD_ID, type: 'red_guard', name: 'Red' })],
+      statusAfter([1, 2, 3, 4], [5])
+    )
+    const result = computeScenarioResult(before, {
+      scenarioId: 5,
+      success: true,
+      scenarioLevel: 1,
+      characters: [played(HATCHET_ID), played(RED_GUARD_ID, { played: false })],
+      itemRecipients: {},
+    })
+    expect(result.rules.bonusXp).toBe(6)
+    // scenarios.json scenario 5 reward experienceEach 25; the sat-out character gets neither
+    expect(result.characters[0]).toMatchObject({ bonusXp: 6, rewardXp: 25, experience: 31 })
+    expect(result.characters[1]).toMatchObject({ played: false, bonusXp: 0, rewardXp: 0, experience: 0 })
+  })
+
+  it('closes an alternative that is still locked when completing its pair (Glossary p.18)', () => {
+    // rules: Glossary p.18 (completing a scenario closes its alternatives)
+    // rules: scenarios.json scenario 7 blocks [8]; 8 starts locked
+    const before = campaign([hero()], statusAfter([1, 2, 3, 4, 5, 6], [7]))
+    expect(before.scenarioStatus[8]).toBe('locked')
+    const result = computeScenarioResult(before, {
+      scenarioId: 7,
+      success: true,
+      scenarioLevel: 1,
+      characters: [played(HATCHET_ID)],
+      itemRecipients: {},
+    })
+    expect(result.closes).toEqual([8])
+    const after = applyScenarioResult(before, result, meta)
+    expect(after.scenarioStatus[8]).toBe('closed')
+  })
+
   it('rejects a reward item recipient who already owns it or does not exist', () => {
     // rules: Glossary p.18 (a reward item goes to one character chosen by the players)
     // rules: progression.ts:279-285 (candidate must not own the item and a copy must be left)
