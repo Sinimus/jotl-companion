@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { items, type Item, type ItemSlot, type ItemUnlock } from '@/data'
 import { type CharacterProgress, type ScenarioStatus } from '@/shared/schemas'
-import { itemAvailability, partyCopiesOwned } from '@/features/campaign/rules'
+import { itemAvailability, misplacedGoodsAvailable, partyCopiesOwned } from '@/features/campaign/rules'
 import { filterShopItems } from './shopFilter'
 
 interface ItemShopProps {
@@ -194,7 +194,8 @@ export function ItemShop({
                 .filter((unlock) => {
                   if (unlock.type === 'scenario') return scenarioStatus[unlock.scenario] === 'completed'
                   if (unlock.type === 'treasure') return lootedTreasureIds.includes(unlock.treasure)
-                  if (unlock.type === 'misplacedGoods') return scenarioStatus[unlock.scenario] !== 'locked'
+                  if (unlock.type === 'misplacedGoods')
+                    return misplacedGoodsAvailable(scenarioStatus[unlock.scenario])
                   return false
                 })
                 .map((unlock) => rewardOrigin(unlock))

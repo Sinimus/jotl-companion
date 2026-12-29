@@ -294,14 +294,13 @@ describe('itemAvailability', () => {
     expect(itemAvailability(item(14), campaign({ 4: 'closed' }))).toBe('locked')
   })
 
-  it.fails(
-    'RULE CONFLICT: misplaced goods are a reward only once scenario 20 is unlocked (source: rules.ts:137-140 / Glossary p.31)',
-    () => {
-      // RULE CONFLICT: code returns 'reward' because `undefined !== 'locked'` is true
-      // rules: Glossary p.31 via items.json item 32 unlock misplacedGoods scenario 20
-      expect(itemAvailability(item(32), campaign({}))).toBe('locked')
-    }
-  )
+  it('counts misplaced goods only for an unlocked or completed scenario (items.json item 32)', () => {
+    expect(itemAvailability(item(32), campaign({}))).toBe('locked')
+    expect(itemAvailability(item(32), campaign({ 20: 'locked' }))).toBe('locked')
+    expect(itemAvailability(item(32), campaign({ 20: 'closed' }))).toBe('locked')
+    expect(itemAvailability(item(32), campaign({ 20: 'unlocked' }))).toBe('reward')
+    expect(itemAvailability(item(32), campaign({ 20: 'completed' }))).toBe('reward')
+  })
 })
 
 describe('partyCopiesOwned', () => {
