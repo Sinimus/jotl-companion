@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { items } from '@/data'
+import { items, scenarios } from '@/data'
 import {
   abilityCardsFor,
   closingConfirmText,
   computeLevelFromXp,
   computeScenarioLevel,
+  equipmentViolations,
+  getUnlockedScenarios,
   handLimitFor,
   itemAvailability,
+  itemSlotLimits,
   partyCopiesOwned,
   perkPoints,
+  scenarioLabel,
   scenarioLevelRow,
   scenariosClosedByCompleting,
 } from './rules'
@@ -34,6 +38,12 @@ describe('computeLevelFromXp', () => {
 
   it('does not go above level 9', () => {
     expect(computeLevelFromXp(10_000)).toBe(9)
+  })
+
+  it('stays at level 1 for negative experience', () => {
+    // rules: tables.json levelThresholds (level 1 begins at 0, the lowest row)
+    expect(computeLevelFromXp(-1)).toBe(1)
+    expect(computeLevelFromXp(-500)).toBe(1)
   })
 
   it.each([
@@ -66,9 +76,115 @@ describe('computeScenarioLevel', () => {
     expect(computeScenarioLevel([], 'normal')).toBe(1)
     expect(computeScenarioLevel([1, 1], 'very_hard')).toBe(3)
   })
+
+  it('applies each difficulty modifier to the same rounded average', () => {
+    // rules: LtP p.29 via rules.ts:82 (easy -1, normal 0, hard +1, very_hard +2)
+    // [3, 3] average 3 / 2 = 1.5 -> 2
+    expect(computeScenarioLevel([3, 3], 'easy')).toBe(1)
+    expect(computeScenarioLevel([3, 3], 'normal')).toBe(2)
+    expect(computeScenarioLevel([3, 3], 'hard')).toBe(3)
+    expect(computeScenarioLevel([3, 3], 'very_hard')).toBe(4)
+  })
+
+  it('treats an empty party as level 1 before the difficulty', () => {
+    // rules: LtP p.29 via rules.ts:86 (an empty party counts as level 1)
+    expect(computeScenarioLevel([], 'easy')).toBe(0)
+    expect(computeScenarioLevel([], 'normal')).toBe(1)
+    expect(computeScenarioLevel([], 'hard')).toBe(2)
+    expect(computeScenarioLevel([], 'very_hard')).toBe(3)
+  })
+
+  it('rounds the average halved up, not the average itself', () => {
+    // rules: LtP p.29 (average level divided by two, rounded up)
+    // [1, 2] average 1.5 / 2 = 0.75 -> 1
+    expect(computeScenarioLevel([1, 2], 'normal')).toBe(1)
+    // [2, 3] average 2.5 / 2 = 1.25 -> 2
+    expect(computeScenarioLevel([2, 3], 'normal')).toBe(2)
+    // [4] 4 / 2 = 2 exact
+    expect(computeScenarioLevel([4], 'normal')).toBe(2)
+    // [5] 5 / 2 = 2.5 -> 3
+    expect(computeScenarioLevel([5], 'normal')).toBe(3)
+  })
+
+  it('reaches but never passes the maximum scenario level 7', () => {
+    // rules: LtP p.29 (the scenario level chart covers levels 0-7)
+    // [9, 9] average 9 / 2 = 4.5 -> 5, then the difficulty modifier
+    expect(computeScenarioLevel([9, 9], 'normal')).toBe(5)
+    expect(computeScenarioLevel([9, 9], 'hard')).toBe(6)
+    expect(computeScenarioLevel([9, 9], 'very_hard')).toBe(7)
+  })
 })
 
 // The chart on p. 29 of the Learn to Play Guide.
+describe('getUnlockedScenarios', () => {
+  it('returns only the unlock targets that are still locked', () => {
+    // rules: scenarios.json scenario 6 unlocks 7 and 8
+    expect(getUnlockedScenarios({ 7: 'locked', 8: 'locked' }, 6)).toEqual([7, 8])
+    expect(getUnlockedScenarios({ 7: 'unlocked', 8: 'locked' }, 6)).toEqual([8])
+    expect(getUnlockedScenarios({ 7: 'completed', 8: 'closed' }, 6)).toEqual([])
+  })
+
+  it('reads the unlocks list of the data row and ignores unknown scenarios', () => {
+    // rules: scenarios.json scenario 1 unlocks [2]
+    expect(getUnlockedScenarios({ 2: 'locked' }, 1)).toEqual([2])
+    // rules: scenarios.json scenario 11 unlocks [13, 19]
+    expect(getUnlockedScenarios({ 13: 'locked', 19: 'locked' }, 11)).toEqual([13, 19])
+    // rules: scenarios.json scenario 17 unlocks [] (end of the campaign)
+    expect(getUnlockedScenarios({}, 17)).toEqual([])
+    // rules: scenarios.json has no scenario 99
+    expect(getUnlockedScenarios({}, 99)).toEqual([])
+  })
+})
+
+describe('itemSlotLimits and equipmentViolations', () => {
+  it('limits head, body and feet to one and hand to two at every level', () => {
+    // rules: LtP p.19 / Glossary p.12 via rules.ts:48-50 (one head, body, feet; two hand)
+    for (const level of [1, 2, 3, 4, 9]) {
+      expect(itemSlotLimits(level)).toMatchObject({ head: 1, body: 1, feet: 1, hand: 2 })
+    }
+  })
+
+  it('allows small items equal to half the level rounded up', () => {
+    // rules: Glossary p.12 (small items equal to half the character level rounded up)
+    expect(itemSlotLimits(1).small).toBe(1)
+    expect(itemSlotLimits(2).small).toBe(1)
+    expect(itemSlotLimits(3).small).toBe(2)
+    expect(itemSlotLimits(4).small).toBe(2)
+    expect(itemSlotLimits(5).small).toBe(3)
+    expect(itemSlotLimits(9).small).toBe(5)
+  })
+
+  it('reports no violation at exactly the slot limits', () => {
+    // rules: LtP p.19 / Glossary p.12 (1 head, 1 body, 1 feet, 2 hand, small ceil(level/2))
+    // items.json slots: 1 head, 3 body, 5 feet, 7 and 8 hand, 11 and 12 small
+    expect(equipmentViolations([1, 3, 5, 7, 8, 11], 1)).toEqual([])
+    expect(equipmentViolations([1, 3, 5, 7, 8, 11, 12], 3)).toEqual([])
+  })
+
+  it('reports each slot over its limit in slot order', () => {
+    // rules: LtP p.19 / Glossary p.12 (one head, one body, one feet, two hand)
+    expect(equipmentViolations([1, 2], 9)).toEqual(['head'])
+    expect(equipmentViolations([3, 4], 9)).toEqual(['body'])
+    expect(equipmentViolations([5, 6], 9)).toEqual(['feet'])
+    expect(equipmentViolations([7, 8, 9], 9)).toEqual(['hand'])
+    expect(equipmentViolations([1, 2, 7, 8, 9], 9)).toEqual(['head', 'hand'])
+  })
+
+  it('applies the small item limit at the level boundaries', () => {
+    // rules: Glossary p.12 (small items = half level rounded up)
+    expect(equipmentViolations([11, 12], 1)).toEqual(['small'])
+    expect(equipmentViolations([11, 12], 2)).toEqual(['small'])
+    expect(equipmentViolations([11, 12], 3)).toEqual([])
+    expect(equipmentViolations([11, 12, 13], 3)).toEqual(['small'])
+    expect(equipmentViolations([11, 12, 13], 5)).toEqual([])
+  })
+
+  it('ignores unknown item ids', () => {
+    // rules: items.json holds items 1-36 (data.test.ts)
+    expect(equipmentViolations([999], 1)).toEqual([])
+  })
+})
+
 describe('scenarioLevelRow', () => {
   it('returns the eight rows of the scenario level chart exactly', () => {
     const rows = Array.from({ length: 8 }, (_, level) => scenarioLevelRow(level))
@@ -112,6 +228,21 @@ describe('perkPoints', () => {
       perkPoints({ experience: 0, checkmarks: 3, bonusPerks: 0, perkIds: ['demolitionist_1'] })
     ).toEqual({ earned: 1, spent: 1, available: 0 })
   })
+
+  it('needs a full three checkmarks for a perk', () => {
+    // rules: LtP p.25 (every three check marks give one perk)
+    expect(perkPoints({ experience: 0, checkmarks: 2, bonusPerks: 0, perkIds: [] }).earned).toBe(0)
+    expect(perkPoints({ experience: 0, checkmarks: 3, bonusPerks: 0, perkIds: [] }).earned).toBe(1)
+    expect(perkPoints({ experience: 0, checkmarks: 5, bonusPerks: 0, perkIds: [] }).earned).toBe(1)
+    expect(perkPoints({ experience: 0, checkmarks: 6, bonusPerks: 0, perkIds: [] }).earned).toBe(2)
+    expect(perkPoints({ experience: 0, checkmarks: 17, bonusPerks: 0, perkIds: [] }).earned).toBe(5)
+  })
+
+  it('gives one perk per level gained above 1, up to level 9', () => {
+    // rules: LtP p.29 (one perk on each level-up; level 9 is the maximum)
+    expect(perkPoints({ experience: 45, checkmarks: 0, bonusPerks: 0, perkIds: [] }).earned).toBe(1)
+    expect(perkPoints({ experience: 500, checkmarks: 0, bonusPerks: 0, perkIds: [] }).earned).toBe(8)
+  })
 })
 
 // Shop stock and rewards: items 01-13 enter the shop after scenario 2
@@ -123,7 +254,7 @@ describe('itemAvailability', () => {
     return found
   }
   const campaign = (
-    scenarioStatus: Record<number, 'locked' | 'unlocked' | 'completed'>,
+    scenarioStatus: Record<number, 'locked' | 'unlocked' | 'completed' | 'closed'>,
     lootedTreasureIds: number[] = [],
     soldItemIds: number[] = []
   ) => ({ scenarioStatus, lootedTreasureIds, soldItemIds })
@@ -156,6 +287,21 @@ describe('itemAvailability', () => {
     expect(itemAvailability(item(15), campaign({ 9: 'unlocked' }))).toBe('locked')
     expect(itemAvailability(item(15), campaign({ 9: 'completed' }))).toBe('shop')
   })
+
+  it('does not treat a closed scenario as completed for shop or reward unlocks', () => {
+    // rules: rules.ts:137-141 (a scenario reward needs the scenario completed; shop unlock too)
+    expect(itemAvailability(item(1), campaign({ 2: 'closed' }))).toBe('locked')
+    expect(itemAvailability(item(14), campaign({ 4: 'closed' }))).toBe('locked')
+  })
+
+  it.fails(
+    'RULE CONFLICT: misplaced goods are a reward only once scenario 20 is unlocked (source: rules.ts:137-140 / Glossary p.31)',
+    () => {
+      // RULE CONFLICT: code returns 'reward' because `undefined !== 'locked'` is true
+      // rules: Glossary p.31 via items.json item 32 unlock misplacedGoods scenario 20
+      expect(itemAvailability(item(32), campaign({}))).toBe('locked')
+    }
+  )
 })
 
 describe('partyCopiesOwned', () => {
@@ -168,6 +314,8 @@ describe('partyCopiesOwned', () => {
     expect(partyCopiesOwned(2, party)).toBe(2)
     expect(partyCopiesOwned(11, party)).toBe(1)
     expect(partyCopiesOwned(13, party)).toBe(0)
+    // rules: an empty party owns no copies
+    expect(partyCopiesOwned(2, [])).toBe(0)
   })
 })
 
@@ -239,12 +387,45 @@ describe('scenariosClosedByCompleting', () => {
     expect(scenariosClosedByCompleting(7, { 7: 'unlocked', 8: 'completed' })).toEqual([])
     expect(scenariosClosedByCompleting(6, { 6: 'unlocked', 7: 'locked', 8: 'locked' })).toEqual([])
   })
+
+  it('closes the alternative in either direction and includes one already closed', () => {
+    // rules: scenarios.json scenario 8 blocks [7]
+    expect(scenariosClosedByCompleting(8, { 7: 'unlocked' }).map((s) => s.id)).toEqual([7])
+    // rules: rules.ts:214 (blocks that are not completed)
+    expect(scenariosClosedByCompleting(7, { 8: 'closed' }).map((s) => s.id)).toEqual([8])
+    // rules: scenarios.json has no scenario 99
+    expect(scenariosClosedByCompleting(99, {})).toEqual([])
+  })
+})
+
+describe('scenarioLabel', () => {
+  it('prints the scenario id and its printed name', () => {
+    // rules: scenarios.json id 4 name "A Ritual in Stone"
+    expect(scenarioLabel(4)).toBe('4 (A Ritual in Stone)')
+    // rules: scenarios.json id 17 name "Red Twilight"
+    expect(scenarioLabel(17)).toBe('17 (Red Twilight)')
+  })
+
+  it('falls back to the bare id for an unknown scenario', () => {
+    // rules: rules.ts:205 (an unknown id is listed as its number)
+    expect(scenarioLabel(99)).toBe('99')
+  })
 })
 
 describe('closingConfirmText', () => {
   it('names the scenario the completion closes', () => {
     const closed = scenariosClosedByCompleting(8, { 7: 'locked', 8: 'unlocked' })
     expect(closingConfirmText(closed)).toBe('Completing this closes scenario 7 (Sunken Tumor). Continue?')
+  })
+
+  it('uses the plural and lists several closed scenarios in order', () => {
+    // rules: rules.ts:237 (plural when more than one scenario closes)
+    const seven = scenarios.find((s) => s.id === 7)
+    const eight = scenarios.find((s) => s.id === 8)
+    if (!seven || !eight) throw new Error('fixture')
+    expect(closingConfirmText([seven, eight])).toBe(
+      'Completing this closes scenarios 7 (Sunken Tumor), 8 (Hidden Tumor). Continue?'
+    )
   })
 
   it('has nothing to ask when no alternative is closed', () => {
