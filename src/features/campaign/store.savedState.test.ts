@@ -77,8 +77,7 @@ beforeEach(async () => {
 })
 
 describe('localStorage that throws', () => {
-  it.fails('still loads the campaigns stored in IndexedDB when localStorage.getItem throws', async () => {
-    // DEFECT: a SecurityError from localStorage.getItem aborts the whole load, so the campaigns stay hidden even though IndexedDB returned them.
+  it('still loads the campaigns stored in IndexedDB when localStorage.getItem throws', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     await db.campaigns.put(currentCampaign as never)
     vi.stubGlobal('localStorage', throwingStorage('getItem'))
@@ -91,8 +90,7 @@ describe('localStorage that throws', () => {
     expect(state.corruptedCampaigns).toEqual([])
   })
 
-  it.fails('selects the campaign in memory when localStorage.setItem throws', async () => {
-    // DEFECT: a quota or security error from localStorage.setItem throws before the state update, so selecting a campaign does nothing.
+  it('selects the campaign in memory when localStorage.setItem throws', async () => {
     await db.campaigns.put(currentCampaign as never)
     await useCampaignStore.getState().initStore()
     vi.stubGlobal('localStorage', throwingStorage('setItem'))
@@ -101,8 +99,7 @@ describe('localStorage that throws', () => {
     expect(useCampaignStore.getState().activeCampaignId).toBe(CAMPAIGN_ID)
   })
 
-  it.fails('removes a deleted campaign from memory when localStorage.removeItem throws', async () => {
-    // DEFECT: clearing the active key throws inside the state updater after the row was deleted, leaving the deleted campaign in memory.
+  it('removes a deleted campaign from memory when localStorage.removeItem throws', async () => {
     await db.campaigns.put(currentCampaign as never)
     await useCampaignStore.getState().initStore()
     useCampaignStore.getState().setActiveCampaign(CAMPAIGN_ID)
@@ -115,8 +112,7 @@ describe('localStorage that throws', () => {
     expect(await db.campaigns.count()).toBe(0)
   })
 
-  it.fails('clears the campaigns in memory when localStorage.removeItem throws', async () => {
-    // DEFECT: clearing the active key throws after the table was cleared, so the state still shows the campaigns that were deleted.
+  it('clears the campaigns in memory when localStorage.removeItem throws', async () => {
     await db.campaigns.put(currentCampaign as never)
     await useCampaignStore.getState().initStore()
     useCampaignStore.getState().setActiveCampaign(CAMPAIGN_ID)

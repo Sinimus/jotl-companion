@@ -25,6 +25,34 @@ import * as z from 'zod/mini'
 // ---------------------------------------------------------------------------
 const ACTIVE_KEY = 'jotl:activeCampaignId'
 
+/** Read the active campaign id; storage failures leave no active selection. */
+function readActiveCampaignId(): string | null {
+  try {
+    return localStorage.getItem(ACTIVE_KEY)
+  } catch (error) {
+    console.warn('Failed to read the active campaign from localStorage:', error)
+    return null
+  }
+}
+
+/** Persist the active campaign id; a failing storage must not stop the selection. */
+function writeActiveCampaignId(id: string): void {
+  try {
+    localStorage.setItem(ACTIVE_KEY, id)
+  } catch (error) {
+    console.warn('Failed to save the active campaign to localStorage:', error)
+  }
+}
+
+/** Forget the active campaign id; a failing storage must not stop the update. */
+function clearActiveCampaignId(): void {
+  try {
+    localStorage.removeItem(ACTIVE_KEY)
+  } catch (error) {
+    console.warn('Failed to clear the active campaign from localStorage:', error)
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Store shape
 // ---------------------------------------------------------------------------
@@ -235,7 +263,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => {
         }
       }
       const migrationRows = await db.meta.bulkGet([...MIGRATION_NOTE_KEYS])
-      const activeCampaignId = localStorage.getItem(ACTIVE_KEY)
+      const activeCampaignId = readActiveCampaignId()
       set({
         campaigns,
         corruptedCampaigns,
@@ -284,14 +312,12 @@ export const useCampaignStore = create<CampaignStore>((set, get) => {
     async deleteCampaign(id: string) {
       await db.campaigns.delete(id)
 
-      set((state) => {
-        const wasActive = state.activeCampaignId === id
-        if (wasActive) localStorage.removeItem(ACTIVE_KEY)
-        return {
-          campaigns: state.campaigns.filter((c) => c.id !== id),
-          activeCampaignId: wasActive ? null : state.activeCampaignId,
-        }
-      })
+      const wasActive = get().activeCampaignId === id
+      if (wasActive) clearActiveCampaignId()
+      set((state) => ({
+        campaigns: state.campaigns.filter((c) => c.id !== id),
+        activeCampaignId: wasActive ? null : state.activeCampaignId,
+      }))
     },
 
     dismissCorrupted(localId: string) {
@@ -306,7 +332,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => {
     },
 
     setActiveCampaign(id: string) {
-      localStorage.setItem(ACTIVE_KEY, id)
+      writeActiveCampaignId(id)
       set({ activeCampaignId: id })
     },
 
@@ -565,7 +591,7 @@ export const useCampaignStore = create<CampaignStore>((set, get) => {
 
     async clearAllCampaigns() {
       await db.campaigns.clear()
-      localStorage.removeItem(ACTIVE_KEY)
+      clearActiveCampaignId()
       set({ campaigns: [], activeCampaignId: null })
     },
   }
