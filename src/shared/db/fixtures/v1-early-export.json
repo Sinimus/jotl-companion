@@ -1,0 +1,47 @@
+[
+  {
+    "id": "7c1d1a1e-1111-4aaa-8bbb-111111111111",
+    "name": "Early campaign",
+    "createdAt": "2026-02-01T10:00:00.000Z",
+    "updatedAt": "2026-02-02T10:00:00.000Z",
+    "characters": [
+      {
+        "id": "7c1d1a1e-2222-4aaa-8bbb-222222222222",
+        "type": "hatchet",
+        "name": "Axe",
+        "level": 3,
+        "experience": 95,
+        "gold": 40,
+        "checkmarks": 3,
+        "perkIds": [
+          "hatchet_1a"
+        ],
+        "itemIds": [
+          1
+        ]
+      }
+    ],
+    "scenarioStatus": {
+      "1": "completed",
+      "2": "completed",
+      "3": "completed",
+      "4": "unlocked",
+      "5": "locked",
+      "6": "locked",
+      "7": "locked",
+      "8": "locked",
+      "9": "locked",
+      "10": "locked",
+      "11": "locked",
+      "12": "locked",
+      "13": "locked",
+      "14": "locked",
+      "15": "locked",
+      "16": "locked",
+      "17": "locked"
+    },
+    "cityEventsDrawn": [
+      2
+    ]
+  }
+]
