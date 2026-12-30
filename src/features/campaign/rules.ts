@@ -132,12 +132,20 @@ export function perkPoints(c: {
 export type ItemAvailability = 'shop' | 'reward' | 'locked'
 
 /**
+ * Whether misplaced goods of a scenario are available: only when that scenario
+ * is unlocked or completed (items.json).
+ */
+export function misplacedGoodsAvailable(status: ScenarioStatus | undefined): boolean {
+  return status === 'unlocked' || status === 'completed'
+}
+
+/**
  * How an item can enter the campaign right now.  A satisfied `shop` unlock
  * (that scenario completed, LtP p.19) or a copy sold to the shop (any sold item
  * goes into the available item deck, Glossary p.19) puts it in the shop; otherwise any
  * satisfied reward entry — a scenario reward completed, a looted treasure
- * (Glossary p.31) or misplaced goods of an unlocked scenario — makes it a
- * reward; otherwise it is locked.
+ * (Glossary p.31) or misplaced goods of an unlocked or completed scenario —
+ * makes it a reward; otherwise it is locked.
  */
 export function itemAvailability(
   item: Item,
@@ -150,7 +158,7 @@ export function itemAvailability(
   const rewardEarned = item.unlock.some((unlock) => {
     if (unlock.type === 'scenario') return campaign.scenarioStatus[unlock.scenario] === 'completed'
     if (unlock.type === 'treasure') return campaign.lootedTreasureIds.includes(unlock.treasure)
-    if (unlock.type === 'misplacedGoods') return campaign.scenarioStatus[unlock.scenario] !== 'locked'
+    if (unlock.type === 'misplacedGoods') return misplacedGoodsAvailable(campaign.scenarioStatus[unlock.scenario])
     return false // a shop unlock that is not satisfied yet is no reward
   })
   return rewardEarned ? 'reward' : 'locked'
